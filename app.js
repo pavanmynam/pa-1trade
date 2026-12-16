@@ -35,6 +35,13 @@ const yahoo = s => L.INDEX[s]?.y || s + '.NS';
 const spot = s => Q[yahoo(s)]?.price;
 const vix = () => Q['^INDIAVIX']?.price / 100 || null;
 
+let stampFail = false;
+const clock = (ms, o) => new Date(ms).toLocaleString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata', ...o });
+function stamp() { // time now + whether the market is open + when the shown price is from
+  const now = Date.now(), t = Q['^NSEI']?.time, d = new Date(now + 19800000), m = d.getUTCHours() * 60 + d.getUTCMinutes();
+  const open = t && L.istDate(t) === L.istDate(now) && m >= 555 && m < 930;
+  $('#stamp').innerHTML = `<b>${clock(now)}</b> ${open ? '<span class="up">Market open</span>' : 'Market close'}<br>${t ? `Chivari price: ${clock(t, { day: 'numeric', month: 'short' })}${stampFail ? ' (paatadi)' : ''}` : 'Price data raaledu'}`;
+}
 async function loadQuotes(extra = []) {
   const want = [...new Set([...Object.values(L.INDEX).map(i => i.y), '^INDIAVIX', ...S.watch.map(yahoo), ...S.paper.open.map(p => yahoo(p.sym)), ...extra])];
   let failed = false;
@@ -42,8 +49,7 @@ async function loadQuotes(extra = []) {
     try { for (const q of (await api('quote?symbols=' + encodeURIComponent(want.slice(i, i + 25).join(',')))).quotes) { if (!q.error) Q[q.symbol] = q; else if (!Q[q.symbol]) Q[q.symbol] = q; else Q[q.symbol].stale = true; } }
     catch { failed = true; }
   }
-  const t = Q['^NSEI']?.time;
-  $('#stamp').innerHTML = t ? `Nifty price time<br>${new Date(t).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })}${failed || Q['^NSEI'].stale ? ' (paatadi)' : ''}` : 'Price data raaledu';
+  stampFail = failed || !!Q['^NSEI']?.stale; stamp();
 }
 async function loadChain(sym, expiry) {
   if (sym === 'SENSEX') return null; // BSE has no source wired in
@@ -504,4 +510,4 @@ async function tickle() {
   if (tab() === 'market' && !A.listening && !A.busy) { market(); homeView(); dayView(); }
   if (tab() === 'paper') { await refreshMarks(); if (tab() === 'paper') paper(); }
 }
-await loadQuotes(); show(); setInterval(tickle, 20000);
+await loadQuotes(); show(); setInterval(tickle, 20000); setInterval(stamp, 10000);
