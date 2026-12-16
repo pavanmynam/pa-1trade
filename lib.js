@@ -297,3 +297,22 @@ export function dayCheck({ nifty, vix, price, prev, vixNow, expiry, minutes, tod
     { t: 'Nee loss limit', stop: todayPnl <= -0.02 * capital || todayLosses >= 3, d: `Paper lo eeroju: ${todayLosses} loss trades` },
   ];
 }
+
+/* ---------- practice stages, judged only on closed paper trades ---------- */
+export function stages(closed, capital) {
+  const t = [...closed].sort((a, b) => a.end - b.end), days = {};
+  let eq = capital, peak = capital, dd = 0, worst = 0;
+  for (const c of t) {
+    eq += c.pnl; peak = Math.max(peak, eq); dd = Math.max(dd, (peak - eq) / peak * 100); worst = Math.min(worst, c.pnl);
+    days[istDate(c.end)] = (days[istDate(c.end)] || 0) + c.pnl;
+  }
+  const d = Object.values(days), n = t.length, total = eq - capital, small = -worst <= capital * 0.05;
+  const list = [
+    { name: 'Loss ni control cheyyi', checks: [['10 trades close cheyyi', n >= 10, `${n}/10`], ['Oka trade lo 5% kanna ekkuva pogottukoku', n > 0 && small, rsPlain(-worst)]] },
+    { name: 'Charges tarvata profit', checks: [['30 trades', n >= 30, `${n}/30`], ['Motham profit lo undali', total > 0, rsPlain(total)], ['Pedda patanam 10% lopala', n > 0 && dd <= 10, dd.toFixed(1) + '%']] },
+    { name: 'Nilabadagalava', checks: [['60 trades', n >= 60, `${n}/60`], ['40 veru veru rojulu', d.length >= 40, `${d.length}/40`], ['Inka profit lo undali', total > 0, rsPlain(total)], ['Pedda patanam 10% lopala', n > 0 && dd <= 10, dd.toFixed(1) + '%']] },
+  ].map(s => ({ ...s, done: s.checks.every(c => c[1]) }));
+  let at = list.findIndex(s => !s.done); if (at < 0) at = list.length;
+  return { list, at, days: d.length, perDay: d.length ? total / d.length : null, best: d.length ? Math.max(...d) : null, worstDay: d.length ? Math.min(...d) : null, green: d.filter(x => x > 0).length };
+}
+const rsPlain = v => (v < 0 ? '−₹' : '₹') + Math.abs(Math.round(v)).toLocaleString('en-IN');

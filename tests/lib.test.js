@@ -80,3 +80,12 @@ test('day check flags expiry, high VIX and loss limit', () => {
   const r = L.dayCheck(b);
   assert.deepEqual(r.map(x => !!(x.bad || x.stop)), [false, true, false, true, false, true]);
 });
+test('stages open in order and one big loss holds stage 1', () => {
+  const day = 86400000, mkT = (n, pnl) => Array.from({ length: n }, (_, i) => ({ end: 1.79e12 + i * day, pnl: typeof pnl === 'function' ? pnl(i) : pnl }));
+  assert.equal(L.stages([], 20000).at, 0);
+  assert.equal(L.stages(mkT(12, i => i === 3 ? -1500 : 50), 20000).at, 0);
+  assert.equal(L.stages(mkT(12, 50), 20000).at, 1);
+  assert.equal(L.stages(mkT(35, i => i % 2 ? 200 : -100), 20000).at, 2);
+  const r = L.stages(mkT(60, i => i % 2 ? 200 : -100), 20000);
+  assert.equal(r.at, 3); near(r.perDay, 50); assert.equal(r.green, 30);
+});
