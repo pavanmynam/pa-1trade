@@ -97,7 +97,7 @@ function market() {
     const q = Q[y];
     return `<div class="panel"><h3>${name}</h3>${q?.price ? `<div class="big">${num(q.price)}</div>${chg(q)}${spark(q.spark, q.price >= q.prev)}` : `<p class="note">${q ? 'Data raaledu. Konchem sepu tarvata chudu.' : 'Vastondi…'}</p>`}</div>`;
   };
-  view.innerHTML = `<div id="home">${homeHtml()}</div><div id="day">${D || '<h2>Eeroju check</h2><p class="note">Lekka kadutondi…</p>'}</div><div class="panel row"><div><b>Share scan</b><small>30 pedda shares: e rule ippudu match ayyindi, gatham lo entha work ayyindi</small></div><button class="go" data-go="scan">Scan chudu</button></div><h2>Index</h2><div class="grid">${['BANKNIFTY', 'SENSEX'].map(k => card(L.INDEX[k].y, L.INDEX[k].name)).join('')}${card('^INDIAVIX', 'India VIX (bhayam meter)')}</div>
+  view.innerHTML = `<div id="home">${homeHtml()}</div><div id="day">${D || '<h2>Eeroju check</h2><p class="note">Lekka kadutondi…</p>'}</div><div class="panel row"><div><b>Share scan</b><small>30 pedda shares: e rule ippudu match ayyindi, gatham lo entha work ayyindi</small></div><button class="go" data-go="scan">Scan chudu</button></div><div class="panel row"><div><b>Expert help kaavala?</b><small>SEBI registered broker / adviser ni ela vethakali, nijama kaada ela check cheyyali</small></div><button class="go" data-go="expert">Chudu</button></div><h2>Index</h2><div class="grid">${['BANKNIFTY', 'SENSEX'].map(k => card(L.INDEX[k].y, L.INDEX[k].name)).join('')}${card('^INDIAVIX', 'India VIX (bhayam meter)')}</div>
   <div class="two"><section><h2>Naa stocks</h2><form id="addw" class="form"><label>NSE symbol<input name="s" placeholder="ITC" autocapitalize="characters" autocomplete="off" maxlength="16" required></label><button class="go">Add cheyyi</button></form>
   <div class="panel" style="margin-top:12px">${S.watch.map(s => { const q = Q[yahoo(s)]; return `<div class="row"><div><b>${esc(s)}</b>${q?.price ? `<small>₹${num(q.price)}</small>` : `<small>${q ? 'Data raaledu' : 'Vastondi…'}</small>`}</div><div>${q?.price ? chg(q) : ''}<div><button class="quiet" data-study="${esc(s)}">Report</button><button class="quiet" data-unwatch="${esc(s)}" aria-label="${esc(s)} teeseyyi">Teeseyyi</button></div></div></div>`; }).join('') || '<p class="note">Stocks levu. Paina symbol add cheyyi.</p>'}</div></section>
   <section id="study">${R || '<h2>Stock report</h2><p class="note">Edaina stock lo "Report" nokku. Trend, RSI, roju entha kadulutundo numbers vastayi.</p>'}</section></div>`;
@@ -473,8 +473,29 @@ function testView() {
   };
 }
 
+/* ---------- registered help ---------- */
+// Points to SEBI's own pages and names no firm: this app must not look like a recommendation.
+function expertView() {
+  const link = (u, t) => `<a class="go" href="${u}" target="_blank" rel="noopener noreferrer">${t}</a>`;
+  const who = [
+    ['Stock broker', 'INZ', 'Nee order ni exchange ki pampistaru. Trade nirnayam needi.'],
+    ['Research Analyst (RA)', 'INH', 'Enni konali, ekkada entry, stop-loss, exit: calls ivvochu. Order nuvve pedatav.'],
+    ['Investment Adviser (IA)', 'INA', 'Nee dabbu, vayasu, risk batti personal salaha istaru. Fee teesukuntaru.'],
+    ['Portfolio Manager (PMS)', 'INP', 'Nee badulu vaalle manage chestaru. Kanisam ₹50 lakh kaavali.'],
+  ];
+  const ask = ['SEBI registration number entha? SEBI site lo peru match avutunda?', 'Fee entha? Profit lo vaata adigite anumaninchu.', 'Gatham results ki proof unda? Nashtapoyina trades kuda chupistara?', 'Stop-loss prathi call lo istara?', 'Dabbu evari account ki? Nee sontha broker account ki matrame pampali.'];
+  const bad = ['"Roju guaranteed profit" ani cheppadam', 'Nee broker password, OTP adagadam', 'Telegram / WhatsApp link tho kotha trading app install cheyyamanadam', 'Personal UPI ki dabbu pampamanadam', '"Ippude join avvu, seats aipotunnayi" ani tondara pettadam'];
+  view.innerHTML = `<h2>Registered expert help</h2><p class="note">PA1 Trade tips ivvadu, evarini recommend cheyyadu. Evarini aina nammadaniki mundu ikkada check cheyyi.</p>
+  <h2>Evaru em cheyyagalaru?</h2><div class="panel">${who.map(([n, c, d]) => `<div class="row"><div><b>${n}</b><small>${d}</small></div><div>${c}…</div></div>`).join('')}</div>
+  <p class="note">Kudivaipu unnavi registration number modati aksharalu.</p>
+  <h2>1. SEBI lo verify cheyyi</h2><div class="panel"><p>Peru leda registration number tho vethuku. Kanipinchakapothe aagipo.</p><p>${link('https://www.sebi.gov.in/intermediaries.html', 'SEBI registered list')}</p><p>Dabbu pampe mundu UPI ID leda bank account check cheyyi.</p><p>${link('https://siportal.sebi.gov.in/intermediary/sebi-check', 'SEBI Check')}</p></div>
+  <h2>2. Ee prashnalu adugu</h2><div class="panel">${ask.map(t => `<div class="row"><div style="text-align:left">${t}</div></div>`).join('')}</div>
+  <h2>3. Ivi vinte vadiley</h2><div class="panel">${bad.map(t => `<div class="row"><div class="down" style="text-align:left">${t}</div></div>`).join('')}</div>
+  <p class="warn"><b>Registered ayina profit guarantee undadu.</b> Vaalla calls ni kuda mundu Paper lo petti chudu, 30 trades tarvata nirnayinchuko.</p><button class="go" data-go="paper">Paper lo test cheyyi</button>`;
+}
+
 /* ---------- routing ---------- */
-const tabs = { market: () => { market(); homeView(); dayView(); }, scan: scanView, options: () => openOptions(), risk, paper, test: testView };
+const tabs = { market: () => { market(); homeView(); dayView(); }, scan: scanView, expert: expertView, options: () => openOptions(), risk, paper, test: testView };
 const tab = () => tabs[location.hash.slice(1)] ? location.hash.slice(1) : 'market';
 async function refreshMarks() {
   await settle();
@@ -482,7 +503,7 @@ async function refreshMarks() {
 }
 async function show() {
   const t = tab();
-  document.querySelectorAll('nav a').forEach(a => a.hash === '#' + (t === 'scan' ? 'market' : t) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  document.querySelectorAll('nav a').forEach(a => a.hash === '#' + (['scan', 'expert'].includes(t) ? 'market' : t) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   $('#toast').hidden = true; scrollTo(0, 0); tabs[t]();
   if (t === 'paper') { await refreshMarks(); if (tab() === 'paper') paper(); }
 }
