@@ -4,6 +4,7 @@ pa-1trade.vercel.app: market research and practice tool, in Telugu. It gives no 
 
 - **Market**: Nifty, Bank Nifty, Sensex, VIX, watchlist, stock report
 - **Options**: chain, PCR, max pain, strategy builder (credit spreads, iron condor and more)
+- **Day check, share scan, hero-zero**: warnings, rule history and odds. Never a buy call
 - **Risk**: position size from stop-loss
 - **Paper**: fake-money trades with charges, saved in the browser
 - **Backtest**: moving average and RSI rules on past data

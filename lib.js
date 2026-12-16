@@ -245,3 +245,55 @@ export function backtest(candles, { kind, a, b, stopPct = 0, capital = 100000 })
     trades, wins: trades.filter(t => t.pnl > 0).length, charges, curve, open, from: candles[start].d, to: candles.at(-1).d,
   };
 }
+
+/* ---------- share scan: which rule matches now, and how it did before ---------- */
+export const RULES = {
+  trend: { name: 'Trend', about: 'Price 50 day paina, 50 day 200 day paina, RSI 50-70', ok: (x, i) => x.c[i] > x.m50[i] && x.m50[i] > x.m200[i] && x.r[i] >= 50 && x.r[i] <= 70 },
+  dip: { name: 'Dip', about: '200 day paina undi, kani RSI 40 kinda', ok: (x, i) => x.c[i] > x.m200[i] && x.r[i] < 40 },
+  high: { name: 'Breakout', about: 'Gatha 55 days high ni datindi, 200 day paina undi', ok: (x, i) => x.c[i] > x.m200[i] && x.c[i] > Math.max(...x.h.slice(i - 55, i)) },
+};
+export const HOLD = 20, COST = 0.25; // trading days held; % round-trip cost
+export function scan(candles) {
+  const c = candles.map(x => x.c), h = candles.map(x => x.h), n = c.length - 1;
+  if (n < 260) return null;
+  const x = { c, h, m50: sma(c, 50), m200: sma(c, 200), r: rsi(c) };
+  const fwd = i => (c[i + HOLD] / candles[i + 1].o - 1) * 100 - COST; // buy next open, sell 20 days on
+  const base = [];
+  for (let i = 200; i + HOLD <= n; i++) base.push(fwd(i));
+  const rules = {};
+  for (const [k, rule] of Object.entries(RULES)) {
+    const past = [];
+    for (let i = 200; i + HOLD <= n; i++) if (rule.ok(x, i)) { past.push(fwd(i)); i += HOLD - 1; } // no overlaps
+    rules[k] = { now: rule.ok(x, n), past };
+  }
+  return { price: c[n], date: candles[n].d, rsi: x.r[n], atr: atr(candles), rules, base };
+}
+export const summary = a => a.length ? { n: a.length, win: a.filter(v => v > 0).length / a.length * 100, avg: a.reduce((s, v) => s + v, 0) / a.length } : null;
+
+/* ---------- hero-zero: cheap out-of-the-money options with honest odds ---------- */
+export function heroZero(rows, S, T, iv, lot, max = 25) {
+  const one = (r, type) => {
+    const o = r[type.toLowerCase()], p = o?.ltp;
+    if (!(p >= 1 && p <= max) || (type === 'CE' ? r.k <= S : r.k >= S) || o.vol === 0) return null;
+    const v = impliedVol(type, p, S, r.k, T) || iv, at = price => chanceOfProfit([{ type, side: 1, k: r.k, qty: 1, price }], S, T, v);
+    const be = type === 'CE' ? r.k + p : r.k - p;
+    return { type, k: r.k, p, cost: p * lot, move: (be / S - 1) * 100, zero: 1 - at(0.001), win: at(p), ten: at(10 * p) };
+  };
+  const pick = type => rows.map(r => one(r, type)).filter(Boolean).sort((a, b) => Math.abs(a.k - S) - Math.abs(b.k - S)).slice(0, 4);
+  return [...pick('CE'), ...pick('PE')];
+}
+
+/* ---------- day check: warnings only. "No warnings" never means "buy". ---------- */
+export function dayCheck({ nifty, vix, price, prev, vixNow, expiry, minutes, todayPnl, todayLosses, capital }) {
+  const c = nifty.map(x => x.c), m20 = sma(c, 20).at(-1), m50 = sma(c, 50).at(-1), a = atr(nifty);
+  const up = price > m20 && price > m50, dn = price < m20 && price < m50;
+  const rank = vix.filter(x => x.c < vixNow).length / vix.length * 100, mv = Math.abs(price - prev) / a;
+  return [
+    { t: 'Trend', bad: !up && !dn, d: up ? 'Nifty 20, 50 day averages paina' : dn ? 'Nifty 20, 50 day averages kinda' : 'Averages madhya undi, clear trend ledu' },
+    { t: 'VIX', bad: rank > 80, d: `${vixNow.toFixed(1)}. Gatha 1 year lo ${rank.toFixed(0)}% rojula kanna ekkuva` },
+    { t: 'Eeroju move', bad: mv > 1, d: mv > 1 ? `Mamulu roju range ni datesindi (${mv.toFixed(1)}x). Ippudu venta padithe late` : `Mamulu roju range lo ${(mv * 100).toFixed(0)}%` },
+    { t: 'Expiry', bad: !!expiry, d: expiry ? `${expiry} expiry eeroju. Option prices chala speed ga marutayi` : 'Eeroju Nifty, Sensex expiry ledu' },
+    { t: 'Time', bad: minutes >= 0 && minutes < 15, d: minutes >= 0 && minutes < 15 ? 'Modati 15 nimishalu: prices aagavu, aagu' : 'Modati 15 nimishala gola ledu' },
+    { t: 'Nee loss limit', stop: todayPnl <= -0.02 * capital || todayLosses >= 3, d: `Paper lo eeroju: ${todayLosses} loss trades` },
+  ];
+}

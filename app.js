@@ -90,7 +90,7 @@ function market() {
     const q = Q[y];
     return `<div class="panel"><h3>${name}</h3>${q?.price ? `<div class="big">${num(q.price)}</div>${chg(q)}${spark(q.spark, q.price >= q.prev)}` : `<p class="note">${q ? 'Data raaledu. Konchem sepu tarvata chudu.' : 'Vastondi…'}</p>`}</div>`;
   };
-  view.innerHTML = `<h2>Index</h2><div class="grid">${Object.values(L.INDEX).map(i => card(i.y, i.name)).join('')}${card('^INDIAVIX', 'India VIX (bhayam meter)')}</div>
+  view.innerHTML = `<div id="day">${D || '<h2>Eeroju check</h2><p class="note">Lekka kadutondi…</p>'}</div><div class="panel row"><div><b>Share scan</b><small>30 pedda shares: e rule ippudu match ayyindi, gatham lo entha work ayyindi</small></div><button class="go" data-go="scan">Scan chudu</button></div><h2>Index</h2><div class="grid">${Object.values(L.INDEX).map(i => card(i.y, i.name)).join('')}${card('^INDIAVIX', 'India VIX (bhayam meter)')}</div>
   <div class="two"><section><h2>Naa stocks</h2><form id="addw" class="form"><label>NSE symbol<input name="s" placeholder="ITC" autocapitalize="characters" autocomplete="off" maxlength="16" required></label><button class="go">Add cheyyi</button></form>
   <div class="panel" style="margin-top:12px">${S.watch.map(s => { const q = Q[yahoo(s)]; return `<div class="row"><div><b>${esc(s)}</b>${q?.price ? `<small>₹${num(q.price)}</small>` : `<small>${q ? 'Data raaledu' : 'Vastondi…'}</small>`}</div><div>${q?.price ? chg(q) : ''}<div><button class="quiet" data-study="${esc(s)}">Report</button><button class="quiet" data-unwatch="${esc(s)}" aria-label="${esc(s)} teeseyyi">Teeseyyi</button></div></div></div>`; }).join('') || '<p class="note">Stocks levu. Paina symbol add cheyyi.</p>'}</div></section>
   <section id="study">${R || '<h2>Stock report</h2><p class="note">Edaina stock lo "Report" nokku. Trend, RSI, roju entha kadulutundo numbers vastayi.</p>'}</section></div>`;
@@ -119,6 +119,59 @@ async function study(s) {
     <p class="note">Idi jarigina daani lekka. Repu em avutundo cheppadu.</p><button data-buy="${esc(s)}">Risk lekka veyyi</button></div>`;
   } catch { R = `<h2>${esc(s)} report</h2><p class="warn">Ee stock history raaledu. Konchem sepu tarvata try cheyyi.</p>`; }
   if ($('#study')) { $('#study').innerHTML = R; $('#study').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'nearest' }); }
+}
+
+/* ---------- day check ---------- */
+let D = '', dayData = null;
+async function dayView() {
+  const n = Q['^NSEI'], v = Q['^INDIAVIX'];
+  if (!n?.price || !v?.price) { D = '<h2>Eeroju check</h2><p class="warn">Market data raaledu. Data lekunda trade cheyyaku.</p>'; return paintDay(); }
+  try {
+    if (!dayData || Date.now() - dayData.t > 900000) {
+      const [a, b] = await Promise.all(['^NSEI', '^INDIAVIX'].map(y => api(`history?symbol=${encodeURIComponent(y)}&range=1y`)));
+      dayData = { t: Date.now(), nifty: a.candles, vix: b.candles };
+    }
+    const now = Date.now(), today = L.istDate(now), ist = new Date(now + 19800000), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes() - 555;
+    const open = L.istDate(n.time) === today && mins >= 0 && mins < 375;
+    const exp = ['NIFTY', 'SENSEX'].filter(s => L.expiries(s, Date.parse(today + 'T00:00:00+05:30'), 1)[0] === today).map(s => L.INDEX[s].name).join(', ');
+    const done = S.paper.closed.filter(c => L.istDate(c.end) === today);
+    const r = L.dayCheck({ nifty: dayData.nifty, vix: dayData.vix, price: n.price, prev: n.prev, vixNow: v.price, expiry: exp, minutes: open ? mins : -1, todayPnl: done.reduce((a, c) => a + c.pnl, 0), todayLosses: done.filter(c => c.pnl < 0).length, capital: S.paper.capital });
+    const bad = r.filter(x => x.bad).length, stop = r.some(x => x.stop);
+    const [h, p] = stop ? ['Eeroju inka vaddu', 'Nee loss limit datindi (2% leda 3 loss trades). Repu chuddam.'] : !open ? ['Market close', 'Ippudu trade ledu. Kindivi last session numbers.'] : bad >= 2 ? ['Eeroju vaddu', `${bad} warnings unnayi. Aagadam kuda oka decision ye.`] : bad ? ['Jagratha', '1 warning undi. Nee rule match ayithe, chinna quantity tho matrame.'] : ['Warnings levu', 'Ante "konu" ani kaadu. Nee rule match ayithe ne, stop-loss tho.'];
+    D = `<h2>Eeroju check</h2><div class="panel"><div class="big ${stop || (open && bad >= 2) ? 'down' : ''}">${h}</div><p>${p}</p>${r.map(x => `<div class="row"><div><b>${x.t}</b><small>${esc(x.d)}</small></div><div class="${x.bad || x.stop ? 'down' : 'up'}">${x.stop ? 'Aagu' : x.bad ? 'Warning' : 'OK'}</div></div>`).join('')}</div><p class="note">Idi risk check matrame, market eto veltundo cheppadu. RBI, budget, results news nuvve chusuko.</p>`;
+  } catch { D = '<h2>Eeroju check</h2><p class="warn">History data raaledu, check cheyyalekapoyam.</p>'; }
+  paintDay();
+}
+const paintDay = () => { if ($('#day')) $('#day').innerHTML = D; };
+
+/* ---------- share scan ---------- */
+const BIG = ['RELIANCE', 'HDFCBANK', 'ICICIBANK', 'SBIN', 'AXISBANK', 'KOTAKBANK', 'BAJFINANCE', 'TCS', 'INFY', 'HCLTECH', 'WIPRO', 'TECHM', 'ITC', 'HINDUNILVR', 'NESTLEIND', 'TITAN', 'ASIANPAINT', 'MARUTI', 'M&M', 'EICHERMOT', 'SUNPHARMA', 'CIPLA', 'DRREDDY', 'LT', 'NTPC', 'POWERGRID', 'ONGC', 'TATASTEEL', 'HINDALCO', 'BHARTIARTL'];
+let X = null, scanning = false, rule = 'trend';
+async function runScan() {
+  if (scanning) return; scanning = true;
+  const got = {}, todo = [...BIG]; let n = 0;
+  await Promise.all(Array.from({ length: 5 }, async () => {
+    while (todo.length) {
+      const s = todo.shift();
+      try { const r = L.scan((await api(`history?symbol=${encodeURIComponent(yahoo(s))}&range=5y`)).candles); if (r) got[s] = r; } catch { /* counted as missing */ }
+      n++; if ($('#prog')) $('#prog').textContent = `${n} / ${BIG.length} shares…`;
+    }
+  }));
+  X = { t: Date.now(), got }; scanning = false;
+  if (tab() === 'scan') scanView();
+}
+const pc = v => `<span class="${v >= 0 ? 'up' : 'down'}">${v >= 0 ? '+' : ''}${num(v, 1)}%</span>`;
+function scanView() {
+  if (!X || Date.now() - X.t > 1800000) { view.innerHTML = '<h2>Share scan</h2><p class="note" id="prog">Modalu avutondi…</p>'; return runScan(); }
+  const all = Object.entries(X.got);
+  if (!all.length) { X = null; view.innerHTML = '<h2>Share scan</h2><p class="warn">Data raaledu. Konchem sepu tarvata try cheyyi.</p>'; return; }
+  const base = L.summary(all.flatMap(([, r]) => r.base)), hit = all.filter(([, r]) => r.rules[rule].now);
+  view.innerHTML = `<h2>E rule baaga work ayyindi?</h2><p class="note">${all.length} pedda shares, sumaaru 4 years. Signal vachaka konu, ${L.HOLD} trading days tarvata ammu. ${L.COST}% kharchu teesesam.</p>
+  <div class="scroll"><table><thead><tr><th>Rule</th><th>Trades</th><th>Gelichinavi</th><th>Sagatu</th></tr></thead><tbody>${Object.entries(L.RULES).map(([k, u]) => { const m = L.summary(all.flatMap(([, r]) => r.rules[k].past)); return `<tr><td><b>${u.name}</b></td>${m ? `<td>${m.n}</td><td>${num(m.win, 0)}%</td><td>${pc(m.avg)}</td>` : '<td colspan="3">Ledu</td>'}</tr>`; }).join('')}<tr><td>E roju aina</td><td>–</td><td>${num(base.win, 0)}%</td><td>${pc(base.avg)}</td></tr></tbody></table></div>
+  <p class="note"><b>Ela chadavali:</b> rule sagatu, "E roju aina" line kanna baaga ekkuva unte ne daaniki viluva. Kakapothe aa rule emi ivvatledu.</p>
+  <h2>Ippudu match ayinavi</h2><div class="seg">${Object.entries(L.RULES).map(([k, u]) => `<button data-rule="${k}" aria-pressed="${k === rule}">${u.name}</button>`).join('')}</div><p class="note">${L.RULES[rule].about}</p>
+  <div class="panel">${hit.map(([s, r]) => { const m = L.summary(r.rules[rule].past); return `<div class="row"><div><b>${esc(s)}</b><small>₹${num(r.price)}, RSI ${num(r.rsi, 0)}, roju move ₹${num(r.atr)}</small><small>${m ? `Ee share lo gatham: ${m.n} sarlu, ${num(m.win, 0)}% gelichindi, sagatu ${num(m.avg, 1)}%` : 'Gatham lo ee rule raaledu'}</small></div><button data-buy="${esc(s)}" data-px="${r.price}">Risk lekka</button></div>`; }).join('') || '<p class="note">Ippudu e share kuda match avvaledu. Force cheyyaku.</p>'}</div>
+  <p class="warn">Match ayyindi ante "konu" ani kaadu. Oka share lo 10-20 sarlu jarigindi chala takkuva proof. Ivi ippudu pedda companies kabatti gatham results nijam kanna baaga kanipistayi.</p>${all.length < BIG.length ? `<p class="note">${BIG.length - all.length} shares data raaledu.</p>` : ''}`;
 }
 
 /* ---------- options ---------- */
@@ -167,9 +220,13 @@ function options() {
     ? `<p class="note">NSE chain, ${esc(live.stamp || '')}. Konni nimishalu late undochu. OI ante open contracts.</p><dl class="facts"><div><dt>PCR (Put OI ÷ Call OI)</dt><dd>${st.pcr ? num(st.pcr) : '–'}</dd></div><div><dt>Max pain</dt><dd>${num(st.maxPain, 0)}</dd></div><div><dt>Ekkuva Call OI</dt><dd>${num(st.callWall, 0)}</dd></div><div><dt>Ekkuva Put OI</dt><dd>${num(st.putWall, 0)}</dd></div></dl>`
     : `<p class="warn"><b>Ivi theory prices, market prices kaavu.</b> ${O.sym === 'SENSEX' ? 'Sensex chain ki free source ledu.' : 'NSE chain ippudu raaledu.'} Spot + IV tho formula lekka idi. Broker app lo unna nijamaina premium ni kinda leg lo type cheyyi.</p>`) + `
   <div class="two"><section><h2>Strategy</h2><label>Ready strategy<select id="preset"><option value="">Nene legs pettukunta</option>${Object.entries(L.PRESETS).map(([k, p]) => `<option value="${k}" ${k === O.preset ? 'selected' : ''}>${p.name}</option>`).join('')}</select></label><div id="build"></div></section>
-  <section><h2>Option chain</h2><p class="note">Price meeda nokkithe Buy leg ga add avutundi.</p><div class="scroll" id="chain"><table><thead><tr>${live ? '<th>OI</th>' : ''}<th>Call ₹</th><th>Strike</th><th>Put ₹</th>${live ? '<th>OI</th>' : ''}</tr></thead><tbody>${O.rows.map(r => `<tr class="${r.k === atm ? 'atm' : ''}">${live ? `<td>${lakh(r.ce.oi)}</td>` : ''}<td>${cell(r, 'ce')}</td><td><b>${num(r.k, 0)}</b></td><td>${cell(r, 'pe')}</td>${live ? `<td>${lakh(r.pe.oi)}</td>` : ''}</tr>`).join('')}</tbody></table></div></section></div>`;
+  <section><h2>Option chain</h2><p class="note">Price meeda nokkithe Buy leg ga add avutundi.</p><div class="scroll" id="chain"><table><thead><tr>${live ? '<th>OI</th>' : ''}<th>Call ₹</th><th>Strike</th><th>Put ₹</th>${live ? '<th>OI</th>' : ''}</tr></thead><tbody>${O.rows.map(r => `<tr class="${r.k === atm ? 'atm' : ''}">${live ? `<td>${lakh(r.ce.oi)}</td>` : ''}<td>${cell(r, 'ce')}</td><td><b>${num(r.k, 0)}</b></td><td>${cell(r, 'pe')}</td>${live ? `<td>${lakh(r.pe.oi)}</td>` : ''}</tr>`).join('')}</tbody></table></div></section></div>${heroView()}`;
   const box = $('#chain'), a = box.querySelector('.atm'); if (a) box.scrollTop = a.offsetTop - box.clientHeight / 2;
   bindOptions(); build();
+}
+function heroView() {
+  const h = L.heroZero(O.rows, S0(), yrs(), atmIv(), lot());
+  return `<h2>Hero-Zero</h2><p class="warn"><b>Idi lottery laantidi.</b> Ekkuva sarlu motham premium zero avutundi. Potey parledu anukune dabbu tho matrame, mundu paper lo.</p>${h.length ? `<div class="scroll"><table><thead><tr><th>Option</th><th>1 lot</th><th>Zero</th><th>Profit</th><th>10x</th><th>Move</th></tr></thead><tbody>${h.map(x => `<tr><td><button data-leg="${x.type}|${x.k}">${x.k} ${x.type}<br>₹${num(x.p)}</button></td><td>${rs(x.cost)}</td><td class="down">${num(x.zero * 100, 0)}%</td><td>${num(x.win * 100, 0)}%</td><td>${x.ten < 0.001 ? '<0.1' : num(x.ten * 100, 1)}%</td><td>${x.move > 0 ? '+' : ''}${num(x.move, 1)}%</td></tr>`).join('')}</tbody></table></div><p class="note">Zero, Profit, 10x ante aa chance entha. Move ante profit ki index entha kadalalo. ₹1-25 options, expiry varaku unchithe. Chances formula andaaja, charges kalapaledu.${O.live ? '' : ' Premiums theory prices.'} Option meeda nokkithe paina Strategy lo add avutundi.</p>` : '<p class="note">Ee expiry lo ₹1-25 madhya options ikkada levu. Daggari expiry chudu.</p>'}`;
 }
 function bindOptions() {
   $('#exp').onchange = e => { O.expiry = e.target.value; O.legs = []; O.preset = null; O.iv = null; openOptions(); };
@@ -327,7 +384,7 @@ function testView() {
 }
 
 /* ---------- routing ---------- */
-const tabs = { market, options: () => openOptions(), risk, paper, test: testView };
+const tabs = { market: () => { market(); dayView(); }, scan: scanView, options: () => openOptions(), risk, paper, test: testView };
 const tab = () => tabs[location.hash.slice(1)] ? location.hash.slice(1) : 'market';
 async function refreshMarks() {
   await settle();
@@ -335,7 +392,7 @@ async function refreshMarks() {
 }
 async function show() {
   const t = tab();
-  document.querySelectorAll('nav a').forEach(a => a.hash === '#' + t ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  document.querySelectorAll('nav a').forEach(a => a.hash === '#' + (t === 'scan' ? 'market' : t) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   $('#toast').hidden = true; scrollTo(0, 0); tabs[t]();
   if (t === 'paper') { await refreshMarks(); if (tab() === 'paper') paper(); }
 }
@@ -343,7 +400,9 @@ view.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (d.study) study(d.study);
   else if (d.unwatch) { S.watch = S.watch.filter(x => x !== d.unwatch); save(); market(); }
-  else if (d.buy) { riskMode = 'eq'; riskForm = { ...riskForm, sym: d.buy, entry: spot(d.buy) || '', stop: '' }; location.hash = 'risk'; }
+  else if (d.buy) { riskMode = 'eq'; riskForm = { ...riskForm, sym: d.buy, entry: spot(d.buy) || (d.px ? (+d.px).toFixed(2) : ''), stop: '' }; location.hash = 'risk'; }
+  else if (d.go) location.hash = d.go;
+  else if (d.rule) { rule = d.rule; scanView(); }
   else if (d.sym) { O.sym = d.sym; openOptions(true); }
   else if (d.leg) { if (O.legs.length >= 6) return toast('6 legs varaku matrame'); const [type, k] = d.leg.split('|'); O.legs.push({ type, side: 1, k: +k, qty: 1, price: premium(type, +k) }); O.preset = null; $('#preset').value = ''; build(); toast(`Buy ${k} ${type} add ayyindi`); }
   else if (d.del) { O.legs.splice(+d.del, 1); O.preset = null; $('#preset').value = ''; build(); }
@@ -356,7 +415,7 @@ async function tickle() {
   await loadQuotes();
   const typing = view.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName);
   if (typing) return;
-  if (tab() === 'market') market();
+  if (tab() === 'market') { market(); dayView(); }
   if (tab() === 'paper') { await refreshMarks(); if (tab() === 'paper') paper(); }
 }
 await loadQuotes(); show(); setInterval(tickle, 20000);

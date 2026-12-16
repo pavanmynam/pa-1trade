@@ -62,3 +62,21 @@ test('backtest uses next open and its money adds up', () => {
   const cut = L.backtest(c.slice(0, 200), { kind: 'sma', a: 5, b: 20, stopPct: 5 });
   for (const [i, t] of cut.trades.slice(0, -1).entries()) assert.deepEqual(t, r.trades[i]); // no look-ahead
 });
+const mk = (n, f) => Array.from({ length: n }, (_, i) => { const p = f(i); return { d: String(i), o: p, h: p * 1.01, l: p * 0.99, c: p }; });
+test('scan forward return buys the next open and never uses unfinished trades', () => {
+  const r = L.scan(mk(600, i => 100 * 1.001 ** i));
+  near(r.base[0], (1.001 ** 19 - 1) * 100 - L.COST, 1e-9);
+  assert.equal(r.base.length, 600 - 1 - L.HOLD - 200 + 1);
+  assert.ok(r.rules.high.past.length === 0 || r.rules.high.past.length <= Math.ceil(r.base.length / L.HOLD));
+  assert.equal(L.scan(mk(100, () => 5)), null);
+});
+test('hero-zero odds are ordered: zero chance high, ten-times chance tiny', () => {
+  const T = 5 / 365, S = 25666, rows = L.theoryChain(S, 50, T, 0.13, 25), h = L.heroZero(rows, S, T, 0.13, 65);
+  assert.ok(h.length === 8);
+  for (const x of h) { assert.ok(x.zero > 0.7 && x.win < 1 - x.zero && x.ten < x.win, JSON.stringify(x)); near(x.cost, x.p * 65); }
+});
+test('day check flags expiry, high VIX and loss limit', () => {
+  const b = { nifty: mk(100, i => 100 + i), vix: mk(100, i => 10 + i / 10), price: 205, prev: 204, vixNow: 25, expiry: 'Nifty', minutes: 60, todayPnl: -3000, todayLosses: 1, capital: 100000 };
+  const r = L.dayCheck(b);
+  assert.deepEqual(r.map(x => !!(x.bad || x.stop)), [false, true, false, true, false, true]);
+});
