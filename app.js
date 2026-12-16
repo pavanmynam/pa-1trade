@@ -40,7 +40,7 @@ const clock = (ms, o) => new Date(ms).toLocaleString('en-IN', { hour: 'numeric',
 function stamp() { // time now + whether the market is open + when the shown price is from
   const now = Date.now(), t = Q['^NSEI']?.time, d = new Date(now + 19800000), m = d.getUTCHours() * 60 + d.getUTCMinutes();
   const open = t && L.istDate(t) === L.istDate(now) && m >= 555 && m < 930;
-  $('#stamp').innerHTML = `<b>${clock(now)}</b> ${open ? '<span class="up">Market open</span>' : 'Market close'}<br>${t ? `Chivari price: ${clock(t, { day: 'numeric', month: 'short' })}${stampFail ? ' (paatadi)' : ''}` : 'Price data raaledu'}`;
+  $('#stamp').innerHTML = `<b>${clock(now)}</b> ${open ? '<span class="up">Market open</span>' : 'Market close'}<br>${!t ? 'Price data raaledu' : (open ? `Price time: ${clock(t)}` : `${new Date(t).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })} closing prices`) + (stampFail ? ' (paatadi)' : '')}`;
 }
 async function loadQuotes(extra = []) {
   const want = [...new Set([...Object.values(L.INDEX).map(i => i.y), '^INDIAVIX', ...S.watch.map(yahoo), ...S.paper.open.map(p => yahoo(p.sym)), ...extra])];
