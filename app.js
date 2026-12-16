@@ -1,4 +1,5 @@
 import * as L from './lib.js';
+import { parse, trendOf, TXT } from './ask.js';
 
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
@@ -80,7 +81,7 @@ function curveChart(c) {
   const all = c.flatMap(p => [p.v, p.h]), lo = Math.min(...all), hi = Math.max(...all), st = Math.max(1, Math.floor(c.length / 300));
   const pts = c.filter((_, i) => i % st === 0 || i === c.length - 1);
   const path = k => pts.map((p, i) => `${(8 + i / (pts.length - 1) * 344).toFixed(1)},${(12 + (hi - p[k]) / (hi - lo || 1) * 150).toFixed(1)}`).join(' ');
-  return `<svg class="chart" viewBox="0 0 360 186" role="img" aria-label="Strategy vs buy and hold graph"><polyline points="${path('h')}" fill="none" stroke="var(--mute)" stroke-width="1.5"/><polyline points="${path('v')}" fill="none" stroke="var(--accent)" stroke-width="2.2"/><text x="8" y="182">${day(c[0].d)}</text><text x="352" y="182" text-anchor="end">${day(c.at(-1).d)}</text></svg><p class="note"><span style="color:var(--accent)">Yellow</span>: nee strategy. Grey: modati roju koni vadileste.</p>`;
+  return `<svg class="chart" viewBox="0 0 360 186" role="img" aria-label="Strategy vs buy and hold graph"><polyline points="${path('h')}" fill="none" stroke="var(--mute)" stroke-width="1.5"/><polyline points="${path('v')}" fill="none" stroke="var(--accent)" stroke-width="2.2"/><text x="8" y="182">${day(c[0].d)}</text><text x="352" y="182" text-anchor="end">${day(c.at(-1).d)}</text></svg><p class="note"><span style="color:var(--accent)">Green</span>: nee strategy. Grey: modati roju koni vadileste.</p>`;
 }
 
 /* ---------- market ---------- */
@@ -90,10 +91,11 @@ function market() {
     const q = Q[y];
     return `<div class="panel"><h3>${name}</h3>${q?.price ? `<div class="big">${num(q.price)}</div>${chg(q)}${spark(q.spark, q.price >= q.prev)}` : `<p class="note">${q ? 'Data raaledu. Konchem sepu tarvata chudu.' : 'Vastondi…'}</p>`}</div>`;
   };
-  view.innerHTML = `<div id="day">${D || '<h2>Eeroju check</h2><p class="note">Lekka kadutondi…</p>'}</div><div class="panel row"><div><b>Share scan</b><small>30 pedda shares: e rule ippudu match ayyindi, gatham lo entha work ayyindi</small></div><button class="go" data-go="scan">Scan chudu</button></div><h2>Index</h2><div class="grid">${Object.values(L.INDEX).map(i => card(i.y, i.name)).join('')}${card('^INDIAVIX', 'India VIX (bhayam meter)')}</div>
+  view.innerHTML = `<div id="home">${homeHtml()}</div><div id="day">${D || '<h2>Eeroju check</h2><p class="note">Lekka kadutondi…</p>'}</div><div class="panel row"><div><b>Share scan</b><small>30 pedda shares: e rule ippudu match ayyindi, gatham lo entha work ayyindi</small></div><button class="go" data-go="scan">Scan chudu</button></div><h2>Index</h2><div class="grid">${['BANKNIFTY', 'SENSEX'].map(k => card(L.INDEX[k].y, L.INDEX[k].name)).join('')}${card('^INDIAVIX', 'India VIX (bhayam meter)')}</div>
   <div class="two"><section><h2>Naa stocks</h2><form id="addw" class="form"><label>NSE symbol<input name="s" placeholder="ITC" autocapitalize="characters" autocomplete="off" maxlength="16" required></label><button class="go">Add cheyyi</button></form>
   <div class="panel" style="margin-top:12px">${S.watch.map(s => { const q = Q[yahoo(s)]; return `<div class="row"><div><b>${esc(s)}</b>${q?.price ? `<small>₹${num(q.price)}</small>` : `<small>${q ? 'Data raaledu' : 'Vastondi…'}</small>`}</div><div>${q?.price ? chg(q) : ''}<div><button class="quiet" data-study="${esc(s)}">Report</button><button class="quiet" data-unwatch="${esc(s)}" aria-label="${esc(s)} teeseyyi">Teeseyyi</button></div></div></div>`; }).join('') || '<p class="note">Stocks levu. Paina symbol add cheyyi.</p>'}</div></section>
   <section id="study">${R || '<h2>Stock report</h2><p class="note">Edaina stock lo "Report" nokku. Trend, RSI, roju entha kadulutundo numbers vastayi.</p>'}</section></div>`;
+  bindHome();
   $('#addw').onsubmit = async e => {
     e.preventDefault();
     const s = e.target.s.value.trim().toUpperCase();
@@ -119,6 +121,82 @@ async function study(s) {
     <p class="note">Idi jarigina daani lekka. Repu em avutundo cheppadu.</p><button data-buy="${esc(s)}">Risk lekka veyyi</button></div>`;
   } catch { R = `<h2>${esc(s)} report</h2><p class="warn">Ee stock history raaledu. Konchem sepu tarvata try cheyyi.</p>`; }
   if ($('#study')) { $('#study').innerHTML = R; $('#study').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'nearest' }); }
+}
+
+/* ---------- home: ask box + Nifty snapshot ---------- */
+if (!TXT[S.lang]) S.lang = 'te';
+const A = { q: '', out: '', said: '', busy: false, listening: false };
+let rec = null;
+const hist = {};
+async function candles(sym) {
+  const h = hist[sym];
+  if (h && Date.now() - h.t < 900000) return h.c;
+  const c = (await api(`history?symbol=${encodeURIComponent(yahoo(sym))}&range=1y`)).candles;
+  hist[sym] = { t: Date.now(), c }; return c;
+}
+async function facts(sym) {
+  const q = Q[yahoo(sym)]; if (!q?.price) return null;
+  const c = await candles(sym), cl = c.map(x => x.c), last = c.slice(-20), chain = L.INDEX[sym] ? await loadChain(sym, L.expiries(sym, Date.now(), 1)[0]) : null, st = chain && L.chainStats(chain.rows);
+  return { name: L.INDEX[sym]?.name || sym, index: !!L.INDEX[sym], price: q.price, chg: (q.price / q.prev - 1) * 100, m20: L.sma(cl, 20).at(-1), m50: L.sma(cl, 50).at(-1), rsi: L.rsi(cl).at(-1), atr: L.atr(c), lo: Math.min(...last.map(x => x.l)), hi: Math.max(...last.map(x => x.h)), pcr: st?.pcr, pain: st?.maxPain, call: st?.callWall, put: st?.putWall };
+}
+let N = null; // Nifty snapshot
+function snapHtml() {
+  const t = TXT[S.lang], q = Q['^NSEI'], v = x => x == null ? '–' : num(x, 0);
+  if (!q?.price) return `<p class="warn">${t.fail}</p>`;
+  return `<div class="panel hero"><small>${t.spot}</small><div class="big">${num(q.price)}</div>${chg(q)}</div>
+  <div class="tiles"><div class="panel"><small>PCR</small><div class="big">${N?.pcr ? num(N.pcr) : '–'}</div></div><div class="panel"><small>${t.pain}</small><div class="big">${v(N?.pain)}</div></div><div class="panel"><small>${t.res}</small><div class="big">${v(N?.call)}</div></div><div class="panel"><small>${t.sup}</small><div class="big">${v(N?.put)}</div></div></div>
+  ${N && !N.pcr ? `<p class="note">${t.nochain}</p>` : ''}<div class="panel"><small>${t.trend}</small><b>${N ? t[trendOf(N)] : t.wait}</b></div>`;
+}
+function homeHtml() {
+  const t = TXT[S.lang];
+  return `<div class="langs" role="group" aria-label="Language">${[['te', 'తెలుగు'], ['en', 'EN'], ['hi', 'हिं']].map(([k, n]) => `<button data-lang="${k}" aria-pressed="${k === S.lang}">${n}</button>`).join('')}</div>
+  <form id="ask" class="panel askbox"><input name="q" value="${esc(A.q)}" placeholder="${t.ph}" aria-label="${t.ask}" autocomplete="off" enterkeyhint="search"><button type="button" id="mic" aria-label="Mic" aria-pressed="${A.listening}"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="go">${t.ask}</button></form><div id="aout" aria-live="polite">${A.out}</div><div id="snap">${snapHtml()}</div>`;
+}
+const paintAsk = h => { A.out = h; if ($('#aout')) $('#aout').innerHTML = h; };
+function speak(text) {
+  if (!('speechSynthesis' in window)) return;
+  speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = { te: 'te-IN', en: 'en-IN', hi: 'hi-IN' }[S.lang]; speechSynthesis.speak(u);
+}
+async function ask(q, aloud) {
+  q = q.trim(); if (!q || A.busy) return;
+  const t = TXT[S.lang], p = parse(q); A.q = q;
+  if (p.go === 'scan') { location.hash = 'scan'; return; }
+  if (p.go === 'hero') { location.hash = 'options'; toast('Hero-Zero ee page lo kindaki undi'); return; }
+  if (p.go === 'day') { $('#day')?.scrollIntoView({ block: 'start' }); return; }
+  A.busy = true; paintAsk(`<p class="note">${t.wait}</p>`);
+  try {
+    let sym = p.sym;
+    if (sym && !L.INDEX[sym] && !spot(sym)) await loadQuotes([yahoo(sym)]);
+    if (p.guess) { await loadQuotes(p.guess.map(yahoo)); sym = p.guess.find(g => spot(g)); }
+    const f = sym && await facts(sym);
+    if (!f) paintAsk(`<p class="warn">${sym ? t.fail : t.none}</p>`);
+    else {
+      A.said = t.say(f) + ' ' + t.end;
+      paintAsk(`<div class="panel"><b>${esc(q)}</b><p>${esc(t.say(f))}</p><p class="note">${t.end}</p><button data-speak="1">${t.speak}</button> ${f.index ? '' : `<button data-buy="${esc(sym)}">Risk</button>`}</div>`);
+      if (aloud) speak(A.said);
+    }
+  } catch { paintAsk(`<p class="warn">${t.fail}</p>`); }
+  A.busy = false;
+}
+function mic() {
+  const R = window.SpeechRecognition || window.webkitSpeechRecognition, t = TXT[S.lang];
+  if (!R) return toast(t.nomic);
+  if (A.listening) return rec.stop();
+  const set = on => { A.listening = on; $('#mic')?.setAttribute('aria-pressed', on); };
+  rec = new R(); rec.lang = { te: 'te-IN', en: 'en-IN', hi: 'hi-IN' }[S.lang];
+  rec.onresult = e => { const q = e.results[0][0].transcript; if ($('#ask')) $('#ask').q.value = q; ask(q, true); };
+  rec.onerror = e => { if (e.error !== 'aborted') toast(e.error === 'service-not-allowed' ? t.nomic : t.micno); };
+  rec.onend = () => set(false);
+  try { rec.start(); set(true); toast(t.listen); } catch { set(false); toast(t.nomic); }
+}
+function bindHome() {
+  $('#ask').onsubmit = e => { e.preventDefault(); e.target.q.blur(); ask(e.target.q.value, false); };
+  $('#ask').q.oninput = e => A.q = e.target.value;
+  $('#mic').onclick = mic;
+}
+async function homeView() {
+  try { const f = await facts('NIFTY'); if (f) N = f; } catch { /* keep the last one */ }
+  if ($('#snap')) $('#snap').innerHTML = snapHtml();
 }
 
 /* ---------- day check ---------- */
@@ -384,7 +462,7 @@ function testView() {
 }
 
 /* ---------- routing ---------- */
-const tabs = { market: () => { market(); dayView(); }, scan: scanView, options: () => openOptions(), risk, paper, test: testView };
+const tabs = { market: () => { market(); homeView(); dayView(); }, scan: scanView, options: () => openOptions(), risk, paper, test: testView };
 const tab = () => tabs[location.hash.slice(1)] ? location.hash.slice(1) : 'market';
 async function refreshMarks() {
   await settle();
@@ -401,6 +479,8 @@ view.addEventListener('click', e => {
   if (d.study) study(d.study);
   else if (d.unwatch) { S.watch = S.watch.filter(x => x !== d.unwatch); save(); market(); }
   else if (d.buy) { riskMode = 'eq'; riskForm = { ...riskForm, sym: d.buy, entry: spot(d.buy) || (d.px ? (+d.px).toFixed(2) : ''), stop: '' }; location.hash = 'risk'; }
+  else if (d.lang) { S.lang = d.lang; A.out = ''; save(); market(); }
+  else if (d.speak) speak(A.said);
   else if (d.go) location.hash = d.go;
   else if (d.rule) { rule = d.rule; scanView(); }
   else if (d.sym) { O.sym = d.sym; openOptions(true); }
@@ -415,7 +495,7 @@ async function tickle() {
   await loadQuotes();
   const typing = view.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName);
   if (typing) return;
-  if (tab() === 'market') { market(); dayView(); }
+  if (tab() === 'market' && !A.listening && !A.busy) { market(); homeView(); dayView(); }
   if (tab() === 'paper') { await refreshMarks(); if (tab() === 'paper') paper(); }
 }
 await loadQuotes(); show(); setInterval(tickle, 20000);
