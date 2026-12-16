@@ -8,7 +8,7 @@ const num = (n, d = 2) => Number(n).toLocaleString('en-IN', { minimumFractionDig
 const rs = n => n === Infinity || n === -Infinity ? 'Limit ledu' : (n < 0 ? '−₹' : '₹') + num(Math.abs(n), 0);
 const signed = n => `<span class="${n >= 0 ? 'up' : 'down'}">${n >= 0 ? '+' : ''}${rs(n)}</span>`;
 const day = iso => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit', timeZone: 'UTC' });
-const lakh = n => num(n / 1e5, 1) + 'L';
+const lakh = n => n >= 1e5 ? num(n / 1e5, 1) + 'L' : n >= 1000 ? num(n / 1000, 0) + 'K' : num(n, 0);
 function toast(t) { const e = $('#toast'); e.textContent = t; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => e.hidden = true, 4000); }
 async function api(p) {
   const r = await fetch('/api/' + p); const j = await r.json().catch(() => ({}));
@@ -164,7 +164,7 @@ function options() {
   const st = live && L.chainStats(live.rows), atm = O.rows.reduce((a, x) => Math.abs(x.k - s) < Math.abs(a.k - s) ? x : a).k;
   const cell = (r, t) => { const o = r[t]; return o.ltp > 0 ? `<button data-leg="${t.toUpperCase()}|${r.k}" aria-label="${r.k} ${t.toUpperCase()} add cheyyi">${num(o.ltp)}</button>` : '–'; };
   view.innerHTML = head + (live
-    ? `<p class="note">NSE chain, ${esc(live.stamp || '')}. Konni nimishalu late undochu.</p><dl class="facts"><div><dt>PCR (Put OI ÷ Call OI)</dt><dd>${st.pcr ? num(st.pcr) : '–'}</dd></div><div><dt>Max pain</dt><dd>${num(st.maxPain, 0)}</dd></div><div><dt>Ekkuva Call OI</dt><dd>${num(st.callWall, 0)}</dd></div><div><dt>Ekkuva Put OI</dt><dd>${num(st.putWall, 0)}</dd></div></dl>`
+    ? `<p class="note">NSE chain, ${esc(live.stamp || '')}. Konni nimishalu late undochu. OI ante open contracts.</p><dl class="facts"><div><dt>PCR (Put OI ÷ Call OI)</dt><dd>${st.pcr ? num(st.pcr) : '–'}</dd></div><div><dt>Max pain</dt><dd>${num(st.maxPain, 0)}</dd></div><div><dt>Ekkuva Call OI</dt><dd>${num(st.callWall, 0)}</dd></div><div><dt>Ekkuva Put OI</dt><dd>${num(st.putWall, 0)}</dd></div></dl>`
     : `<p class="warn"><b>Ivi theory prices, market prices kaavu.</b> ${O.sym === 'SENSEX' ? 'Sensex chain ki free source ledu.' : 'NSE chain ippudu raaledu.'} Spot + IV tho formula lekka idi. Broker app lo unna nijamaina premium ni kinda leg lo type cheyyi.</p>`) + `
   <div class="two"><section><h2>Strategy</h2><label>Ready strategy<select id="preset"><option value="">Nene legs pettukunta</option>${Object.entries(L.PRESETS).map(([k, p]) => `<option value="${k}" ${k === O.preset ? 'selected' : ''}>${p.name}</option>`).join('')}</select></label><div id="build"></div></section>
   <section><h2>Option chain</h2><p class="note">Price meeda nokkithe Buy leg ga add avutundi.</p><div class="scroll" id="chain"><table><thead><tr>${live ? '<th>OI</th>' : ''}<th>Call ₹</th><th>Strike</th><th>Put ₹</th>${live ? '<th>OI</th>' : ''}</tr></thead><tbody>${O.rows.map(r => `<tr class="${r.k === atm ? 'atm' : ''}">${live ? `<td>${lakh(r.ce.oi)}</td>` : ''}<td>${cell(r, 'ce')}</td><td><b>${num(r.k, 0)}</b></td><td>${cell(r, 'pe')}</td>${live ? `<td>${lakh(r.pe.oi)}</td>` : ''}</tr>`).join('')}</tbody></table></div></section></div>`;
