@@ -1,3 +1,16 @@
-# PA1 BUDDY v2.4 LIVE
-Domain: pa-1trade.vercel.app
-Live Nifty API: Yahoo Finance ^NSEI - 5 sec refresh
+# PA1 Trade
+
+pa-1trade.vercel.app: market research and practice tool, in Telugu. It gives no buy/sell tips.
+
+- **Market**: Nifty, Bank Nifty, Sensex, VIX, watchlist, stock report
+- **Options**: chain, PCR, max pain, strategy builder (credit spreads, iron condor and more)
+- **Risk**: position size from stop-loss
+- **Paper**: fake-money trades with charges, saved in the browser
+- **Backtest**: moving average and RSI rules on past data
+
+Prices come from Yahoo Finance, the chain from NSE. If a source fails the page says so; it never shows made-up prices.
+When NSE refuses, option prices are Black-Scholes values and are labelled "theory".
+
+Lot sizes, holidays and charge rates are in `lib.js`: check them when the exchange or the Budget changes them.
+
+Tests: `node --test tests/lib.test.js`

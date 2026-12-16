@@ -1,0 +1,7 @@
+{
+  "name": "pa-1trade",
+  "version": "7.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" }
+}
